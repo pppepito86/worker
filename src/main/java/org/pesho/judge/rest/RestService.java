@@ -74,6 +74,8 @@ public class RestService implements GradeListener {
 
 	private Map<String, String> instancesURLs = new ConcurrentHashMap<>();
 
+	private Map<String, String> instancesWorkerIds = new ConcurrentHashMap<>();
+
 	private final ReentrantLock lock = new ReentrantLock();
 	private final ReentrantLock healthLock = new ReentrantLock();
 
@@ -204,6 +206,8 @@ public class RestService implements GradeListener {
 			@RequestPart("update_time") Optional<Timestamp> updateTime,
 			HttpServletRequest request) {
 		instanceId.ifPresent(id -> {
+			String workerId = request.getHeader("X-Worker-Id");
+			if (workerId != null) instancesWorkerIds.put(id, workerId);
 			String remoteAddr = request.getRemoteAddr(), port = request.getHeader("X-Client-Port");
 			if (("127.0.0.1".equals(remoteAddr) || "0:0:0:0:0:0:0:1".equals(remoteAddr) || "::1".equals(remoteAddr)) && port != null) {
 				instancesURLs.put(id, "http://localhost:" + port);
@@ -261,6 +265,8 @@ public class RestService implements GradeListener {
 		if (inputFiles == null) inputFiles = new MultipartFile[0];
 		if (outputFiles == null) outputFiles = new MultipartFile[0];
 		instanceId.ifPresent(id -> {
+			String workerId = request.getHeader("X-Worker-Id");
+			if (workerId != null) instancesWorkerIds.put(id, workerId);
 			String remoteAddr = request.getRemoteAddr(), port = request.getHeader("X-Client-Port");
 			if (("127.0.0.1".equals(remoteAddr) || "0:0:0:0:0:0:0:1".equals(remoteAddr) || "::1".equals(remoteAddr)) && port != null) {
 				instancesURLs.put(id, "http://localhost:" + port);
@@ -328,11 +334,13 @@ public class RestService implements GradeListener {
 		String instanceId = id.split("_")[1];
 		String url = instancesURLs.get(instanceId);
 		if (url == null) return false;
-		Request request = new Request.Builder()
+		Request.Builder requestBuilder = new Request.Builder()
 			.url(url + api)
 			.addHeader("X-Instance-Id", instanceId)
-			.post(requestBody)
-			.build();
+			.post(requestBody);
+		String workerId = instancesWorkerIds.get(instanceId);
+		if (workerId != null) requestBuilder.addHeader("X-Worker-Id", workerId);
+		Request request = requestBuilder.build();
 		OkHttpClient client = new OkHttpClient().newBuilder()
 			.connectTimeout(3, TimeUnit.SECONDS)
 			.readTimeout(10, TimeUnit.SECONDS)
